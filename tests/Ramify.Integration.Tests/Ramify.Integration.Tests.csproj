@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Ramify.Core\Ramify.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ramify.UI\Ramify.UI.csproj" />
   </ItemGroup>
 
 </Project>
