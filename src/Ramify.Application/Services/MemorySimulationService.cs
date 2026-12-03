@@ -1,6 +1,101 @@
-﻿namespace Ramify.Application.Services;
+﻿#nullable enable
 
-public class MemorySimulationService
+using System.Globalization;
+using Ramify.Application.Interfaces;
+using Ramify.Application.Models.Simulation;
+using Ramify.Domain.Allocation;
+using Ramify.Domain.Memory;
+
+namespace Ramify.Application.Services;
+
+public sealed class MemorySimulationService : IMemorySimulationService
 {
-    
+    private readonly object _sync = new();
+    private readonly IPhysicalMemory _memory;
+    private readonly IHeapAllocator _heap;
+    private readonly SwitchableAllocationStrategy _strategy = new();
+    private readonly IReadOnlyList<MemoryRegionSnapshot> _regions;
+    private readonly int _heapCapacity;
+
+    public MemorySimulationService()
+    {
+        var layout = new MemoryLayout();
+        _memory = new PhysicalMemory(layout.Capacity);
+        _heap = new HeapAllocator(layout, _strategy);
+        _heapCapacity = layout.GetRegion(MemoryRegionType.Heap).Length;
+        _regions = Array.AsReadOnly(layout.Regions.Select(region =>
+            new MemoryRegionSnapshot(region.Type.ToString(), region.Start, region.Length)).ToArray());
+    }
+
+    public SimulationSnapshot GetSnapshot()
+    {
+        lock (_sync)
+        {
+            return CaptureSnapshot();
+        }
+    }
+
+    public SimulationOperationResult Allocate(int requestedSize)
+    {
+        lock (_sync)
+        {
+            bool success = _heap.Allocate(requestedSize) is not null;
+            return new SimulationOperationResult(success, success ? null : "INSUFFICIENT_MEMORY", CaptureSnapshot());
+        }
+    }
+
+    public SimulationOperationResult Free(ulong allocationId)
+    {
+        lock (_sync)
+        {
+            bool success = _heap.Free(allocationId);
+            return new SimulationOperationResult(success, success ? null : "ALLOCATION_NOT_FOUND", CaptureSnapshot());
+        }
+    }
+
+    public SimulationSnapshot SetStrategy(AllocationStrategyType strategy)
+    {
+        lock (_sync)
+        {
+            _strategy.Select(strategy);
+            return CaptureSnapshot();
+        }
+    }
+
+    public SimulationSnapshot Reset()
+    {
+        lock (_sync)
+        {
+            _memory.Reset();
+            _heap.Reset();
+            return CaptureSnapshot();
+        }
+    }
+
+    private SimulationSnapshot CaptureSnapshot()
+    {
+        AllocationSnapshot[] allocations = _heap.Allocations.Select(allocation => new AllocationSnapshot(
+            FormatId(allocation.Id), allocation.Start, allocation.RequestedSize, allocation.AllocatedSize)).ToArray();
+        IReadOnlyList<MemoryBlock> blocks = _heap.Blocks;
+        var blockSnapshots = new MemoryBlockSnapshot[blocks.Count];
+        int freeBytes = 0;
+        int largestFreeBlock = 0;
+        for (int index = 0; index < blocks.Count; index++)
+        {
+            MemoryBlock block = blocks[index];
+            string? id = block.AllocationId is ulong allocationId ? FormatId(allocationId) : null;
+            blockSnapshots[index] = new MemoryBlockSnapshot(block.Start, block.Length, id);
+            if (block.IsFree)
+            {
+                freeBytes += block.Length;
+                largestFreeBlock = Math.Max(largestFreeBlock, block.Length);
+            }
+        }
+
+        var statistics = new HeapStatistics(_heapCapacity, _heapCapacity - freeBytes, freeBytes, largestFreeBlock, allocations.Length);
+        return new SimulationSnapshot(_memory.Capacity, _memory.ReadBytes(0, _memory.Capacity), _regions,
+            Array.AsReadOnly(blockSnapshots), Array.AsReadOnly(allocations), _strategy.Selected, statistics);
+    }
+
+    private static string FormatId(ulong id) => id.ToString(CultureInfo.InvariantCulture);
 }
