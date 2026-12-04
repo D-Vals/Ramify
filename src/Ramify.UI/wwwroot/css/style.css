@@ -172,8 +172,43 @@ main > section:nth-of-type(2) {
 
 .memory-cell {
   aspect-ratio: 1;
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
   cursor: pointer;
 }
+
+.cell-address {
+  margin: 0 0 var(--space-sm);
+  font: 0.8rem var(--font-mono);
+  color: var(--color-text-muted);
+}
+
+.memory-byte { display: none; }
+
+@container (min-width: 1.35rem) {
+  .memory-byte {
+    display: block;
+    font: 0.65rem var(--font-mono);
+    color: var(--color-console);
+  }
+
+  :is(.is-reserved, .is-heap-free) > .memory-byte { color: var(--color-write); }
+}
+
+.memory-cell[data-event]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--event-color);
+  pointer-events: none;
+}
+[data-event="Read"] { --event-color: var(--color-read); }
+[data-event="Write"] { --event-color: var(--color-write); }
+[data-event="Allocate"] { --event-color: var(--color-success); }
+[data-event="Release"] { --event-color: var(--color-warning); }
+[data-event="Fault"] { --event-color: var(--color-violation); }
 
 .is-reserved { background-color: var(--color-reserved); }
 .is-static { background-color: var(--color-static); }
@@ -183,7 +218,6 @@ main > section:nth-of-type(2) {
 
 .memory-cell.is-selected,
 .memory-cell:focus-visible {
-  position: relative;
   outline: 2px solid var(--color-selected);
   box-shadow: inset 0 0 0 2px var(--color-console);
 }
@@ -388,6 +422,17 @@ th {
   font-size: 0.8rem;
   resize: vertical;
 }
+
+#execution-output,
+#execution-variables,
+#execution-diagnostics,
+#execution-events {
+  max-block-size: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+#execution-output { white-space: pre-wrap; }
 
 footer {
   padding: var(--space-md) var(--space-lg);

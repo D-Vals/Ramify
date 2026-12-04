@@ -4,6 +4,7 @@ using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Ramify.Application.Interfaces;
+using Ramify.Application.Models.Execution;
 using Ramify.UI.Models.Requests;
 using Ramify.UI.Models.Responses;
 
@@ -11,7 +12,7 @@ namespace Ramify.UI.Controllers;
 
 [ApiController]
 [Route("api/simulations")]
-public sealed class SimulationsController(
+public sealed partial class SimulationsController(
     ISimulationSessionManager sessions, IConfigurableSimulationSessionManager configurableSessions) : ControllerBase
 {
     [HttpPost]
@@ -68,6 +69,7 @@ public sealed class SimulationsController(
         return WithSimulation(id, simulation =>
         {
             var result = simulation.Free(allocationId);
+            if (result.ErrorCode == SimulationExecutionConflictException.ExecutionActive) return Conflict(result);
             return result.Success ? Ok(result) : NotFound(result);
         });
     }
@@ -91,6 +93,15 @@ public sealed class SimulationsController(
     public IActionResult DeleteSimulation(Guid id) =>
         sessions.Delete(id) ? NoContent() : NotFound(SimulationApiError.SimulationNotFound);
 
-    private IActionResult WithSimulation(Guid id, Func<IMemorySimulationService, IActionResult> execute) =>
-        sessions.Get(id) is { } simulation ? execute(simulation) : NotFound(SimulationApiError.SimulationNotFound);
+    private IActionResult WithSimulation(Guid id, Func<IMemorySimulationService, IActionResult> execute)
+    {
+        try
+        {
+            return sessions.Get(id) is { } simulation ? execute(simulation) : NotFound(SimulationApiError.SimulationNotFound);
+        }
+        catch (SimulationExecutionConflictException conflict)
+        {
+            return Conflict(new SimulationApiError(conflict.Code));
+        }
+    }
 }

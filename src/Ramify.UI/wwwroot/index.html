@@ -16,7 +16,7 @@
     <nav aria-label="Main navigation">
         <a class="btn btn-secondary" href="#laboratory">Laboratory</a>
         <button type="button" id="guide-button" class="btn btn-secondary" aria-haspopup="dialog">Guide</button>
-        <span>Student</span>
+        <span>Diego Valdivia</span>
     </nav>
 </header>
 
@@ -48,6 +48,7 @@
 
     <section class="panel" aria-labelledby="map-heading">
         <h2 id="map-heading">Memory map</h2>
+        <p id="cell-address" class="cell-address">Point to or focus a memory cell to see its address.</p>
 
         <div id="memory-grid" role="grid" aria-label="Memory map"></div>
         <ul class="legend" aria-label="Memory region legend">
@@ -62,25 +63,26 @@
     <section class="panel" aria-labelledby="editor-heading">
         <h2 id="editor-heading">Code editor</h2>
         <label for="source-code">Program source</label>
-        <textarea id="source-code" spellcheck="false" autocomplete="off">#include &lt;stdlib.h&gt;
-
-static int lessons = 1;
-
-int main(void)
-{
-    int samples[3] = {4, 8, 15};
-    int *numbers = malloc(16);
-    if (numbers == NULL) return 1;
-
-    numbers[0] = 42;
-    numbers[1] = 25;
-    free(numbers);
-    return samples[0] + lessons;
-}</textarea>
+        <textarea id="source-code" spellcheck="false" autocomplete="off" maxlength="8192">int *numbers = malloc(16);
+numbers[0] = 42;
+numbers[1] = 25;
+print(numbers[0] + numbers[1]);
+free(numbers);</textarea>
         <button type="button" id="run-button" class="btn btn-secondary" disabled>Run</button>
         <button type="button" id="step-button" class="btn btn-secondary" disabled>Step</button>
         <button type="button" id="stop-button" class="btn btn-secondary" disabled>Stop</button>
-        <p>Execution requires interpreter support.</p>
+        <p>Starting a program resets this simulation.</p>
+        <p id="execution-position" role="status">No program loaded.</p>
+        <h3>Variables</h3>
+        <ul id="execution-variables"></ul>
+        <h3>Program output</h3>
+        <pre id="execution-output"></pre>
+        <h3>Execution diagnostics</h3>
+        <ul id="execution-diagnostics"></ul>
+        <details>
+            <summary>Memory events</summary>
+            <ul id="execution-events"></ul>
+        </details>
     </section>
 
     <aside aria-label="Controls and inspector">
@@ -185,7 +187,10 @@ int main(void)
     <p>Enter a size and select Allocate. Free a block from the active allocations table. Reset clears the simulation
         at the current capacity. Changing capacity starts a fresh simulation. Select a cell or enter a decimal or
         hexadecimal address to inspect it. Use arrow keys within the map and check the console for results.</p>
-    <p>The code editor is for writing and reading examples. Its contents do not execute or change simulated memory.</p>
+    <p>Use Run to execute the loaded program, Step to execute one statement, and Stop to keep the current memory
+        while ending execution. Starting a program resets memory. Reset preserves your editor text.</p>
+    <p>Ramify's malloc does not yet provide the alignment guarantees of native C malloc. Typed accesses at
+        misaligned addresses fault. Inspecting a freed cell shows its retained physical byte without reading it as a program value.</p>
     <form method="dialog">
         <button type="submit" class="btn btn-secondary" autofocus>Close guide</button>
     </form>

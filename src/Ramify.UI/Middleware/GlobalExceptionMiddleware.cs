@@ -12,6 +12,13 @@ internal sealed class GlobalExceptionMiddleware(RequestDelegate next, ILogger<Gl
         {
             await next(context);
         }
+        catch (BadHttpRequestException exception) when (
+            exception.StatusCode == StatusCodes.Status413PayloadTooLarge && !context.Response.HasStarted)
+        {
+            context.Response.Clear();
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            await context.Response.WriteAsJsonAsync(new SimulationApiError("REQUEST_TOO_LARGE"));
+        }
         catch (Exception exception)
         {
             logger.LogError(exception, "Unhandled request failure. Trace identifier {TraceIdentifier}.", context.TraceIdentifier);

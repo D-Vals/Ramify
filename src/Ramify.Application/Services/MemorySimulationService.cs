@@ -2,17 +2,19 @@
 
 using System.Globalization;
 using Ramify.Application.Interfaces;
+using Ramify.Application.Models.Execution;
 using Ramify.Application.Models.Simulation;
 using Ramify.Domain.Allocation;
 using Ramify.Domain.Memory;
 
 namespace Ramify.Application.Services;
 
-public sealed class MemorySimulationService : IMemorySimulationService
+public sealed partial class MemorySimulationService : ISimulationExecutionService
 {
     private readonly object _sync = new();
     private readonly IPhysicalMemory _memory;
     private readonly IHeapAllocator _heap;
+    private readonly TypedMemory _typed;
     private readonly SwitchableAllocationStrategy _strategy = new();
     private readonly IReadOnlyList<MemoryRegionSnapshot> _regions;
     private readonly int _heapCapacity;
@@ -33,6 +35,7 @@ public sealed class MemorySimulationService : IMemorySimulationService
         ]);
         _memory = new PhysicalMemory(layout.Capacity);
         _heap = new HeapAllocator(layout, _strategy);
+        _typed = new TypedMemory(_memory, layout, _heap);
         _heapCapacity = layout.GetRegion(MemoryRegionType.Heap).Length;
         _regions = Array.AsReadOnly(layout.Regions.Select(region =>
             new MemoryRegionSnapshot(region.Type.ToString(), region.Start, region.Length)).ToArray());
@@ -58,7 +61,9 @@ public sealed class MemorySimulationService : IMemorySimulationService
     {
         lock (_sync)
         {
-            bool success = _heap.Allocate(requestedSize) is not null;
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(requestedSize);
+            if (ExecutionActive) return Busy();
+            bool success = _typed.AllocateManual(requestedSize) is not null;
             return new SimulationOperationResult(success, success ? null : "INSUFFICIENT_MEMORY", CaptureSnapshot());
         }
     }
@@ -67,7 +72,8 @@ public sealed class MemorySimulationService : IMemorySimulationService
     {
         lock (_sync)
         {
-            bool success = _heap.Free(allocationId);
+            if (ExecutionActive) return Busy();
+            bool success = _typed.FreeManual(allocationId);
             return new SimulationOperationResult(success, success ? null : "ALLOCATION_NOT_FOUND", CaptureSnapshot());
         }
     }
@@ -76,6 +82,7 @@ public sealed class MemorySimulationService : IMemorySimulationService
     {
         lock (_sync)
         {
+            RejectActiveExecution();
             _strategy.Select(strategy);
             return CaptureSnapshot();
         }
@@ -85,11 +92,15 @@ public sealed class MemorySimulationService : IMemorySimulationService
     {
         lock (_sync)
         {
-            _memory.Reset();
-            _heap.Reset();
+            _typed.Reset();
+            _interpreter = null;
+            _executionId = null;
             return CaptureSnapshot();
         }
     }
+
+    private SimulationOperationResult Busy() =>
+        new(false, SimulationExecutionConflictException.ExecutionActive, CaptureSnapshot());
 
     private SimulationSnapshot CaptureSnapshot()
     {

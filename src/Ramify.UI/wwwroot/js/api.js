@@ -6,6 +6,11 @@ const messages = new Map([
     ["SIMULATION_NOT_FOUND", "This simulation is closed or no longer available."],
     ["SIMULATION_LIMIT_REACHED", "The server has reached its active simulation limit."],
     ["INVALID_REQUEST", "The server rejected the request."],
+    ["REQUEST_TAG_CONFLICT", "That request tag has already been used for a different command."],
+    ["REQUEST_TOO_LARGE", "The program request is too large."],
+    ["EXECUTION_ACTIVE", "Stop or reset the active program before changing memory manually."],
+    ["EXECUTION_NOT_CURRENT", "The selected program is no longer current."],
+    ["EXECUTION_NOT_RUNNABLE", "This program has already ended."],
     ["MUTATION_OUTCOME_UNKNOWN", "The server could not confirm the operation result."]
 ]);
 
@@ -55,6 +60,13 @@ export const allocate = (id, requestedSize) => request(`/${id}/allocate`, "POST"
 export const release = (id, allocationId) => request(`/${id}/free`, "POST", { allocationId });
 export const setStrategy = (id, strategy) => request(`/${id}/strategy`, "PUT", { strategy });
 export const reset = id => request(`/${id}/reset`, "POST");
+export const execution = id => request(`/${id}/execution`, "GET");
+export const load = (id, source) => request(`/${id}/execution/load`, "POST", { source });
+export function execute(id, executionId, command) {
+    if (typeof executionId !== "string" || executionId.length !== 36 || !guid.test(executionId) ||
+        !["run", "step", "stop"].includes(command)) throw new Error("Invalid execution command.");
+    return request(`/${id}/execution/${executionId}/${command}`, "POST");
+}
 export async function close(id) {
     try {
         if (await request(`/${id}`, "DELETE") !== undefined) {
