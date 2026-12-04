@@ -1,0 +1,162 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <title>RAMIFY — Interactive memory laboratory</title>
+    <link rel="stylesheet" href="css/colors.css">
+    <link rel="stylesheet" href="css/properties.css">
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/app.js" defer></script>
+</head>
+<body>
+<header>
+    <h1><span class="logo-highlight">RAM</span>IFY</h1>
+    <button type="button" id="close-button" class="btn btn-secondary">Close</button>
+</header>
+
+<main>
+    <section class="panel" aria-labelledby="stats-heading">
+        <h2 id="stats-heading">Simulation statistics</h2>
+        <dl class="stats-list">
+            <div>
+                <dt>Capacity</dt>
+                <dd id="memory-capacity">—</dd>
+            </div>
+            <div>
+                <dt>Allocated bytes</dt>
+                <dd id="allocated-bytes">—</dd>
+            </div>
+            <div>
+                <dt>Free bytes</dt>
+                <dd id="free-bytes">—</dd>
+            </div>
+            <div>
+                <dt>Largest free block</dt>
+                <dd id="largest-free-block">—</dd>
+            </div>
+            <div>
+                <dt>Allocations</dt>
+                <dd id="allocation-count">—</dd>
+            </div>
+        </dl>
+    </section>
+
+    <section class="panel" aria-labelledby="map-heading">
+        <h2 id="map-heading">Memory map</h2>
+
+        <div id="memory-grid" role="grid" aria-label="Memory map"></div>
+        <ul class="legend" aria-label="Memory region legend">
+            <li class="legend-reserved">Reserved</li>
+            <li class="legend-static">Static</li>
+            <li class="legend-heap-free">Free heap</li>
+            <li class="legend-heap-allocated">Allocated heap</li>
+            <li class="legend-stack">Stack</li>
+        </ul>
+    </section>
+
+    <aside aria-label="Controls and inspector">
+        <section class="panel" aria-labelledby="controls-heading">
+            <h2 id="controls-heading">Controls</h2>
+            <form id="allocation-form">
+                <div class="field">
+                    <label for="allocation-strategy">Strategy selector</label>
+                    <select id="allocation-strategy" name="strategy">
+                        <option value="0">First Fit</option>
+                        <option value="1">Best Fit</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="allocation-size">Allocation size</label>
+                    <input type="number" id="allocation-size" name="size" min="1" required>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Allocate</button>
+                <button type="button" id="reset-button" class="btn btn-secondary">Reset</button>
+            </form>
+            <p id="status-message" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" aria-labelledby="inspector-heading">
+            <h2 id="inspector-heading">Inspector</h2>
+            <div class="field">
+                <label for="inspector-address">Address</label>
+                <input type="text" id="inspector-address" name="address" placeholder="0x0000">
+            </div>
+            <dl id="memory-inspector">
+                <dt>Address</dt>
+                <dd>—</dd>
+                <dt>Value</dt>
+                <dd>—</dd>
+                <dt>Region</dt>
+                <dd>—</dd>
+                <dt>Allocation ID</dt>
+                <dd>—</dd>
+            </dl>
+        </section>
+    </aside>
+
+    <section class="panel" aria-labelledby="allocations-heading">
+        <h2 id="allocations-heading">Active allocations</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Address</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Action</th>
+                </tr>
+                </thead>
+                <tbody id="allocation-list"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="console-heading">
+        <header class="panel-header">
+            <h2 id="console-heading">Console</h2>
+            <button type="button" id="clear-console" class="btn">
+                Clear
+            </button>
+        </header>
+
+        <div id="console-output"
+             role="log"
+             aria-live="polite"
+             aria-label="Simulation event log"
+             tabindex="0">
+        </div>
+    </section>
+
+    <section class="panel" aria-labelledby="editor-heading" hidden>
+        <h2 id="editor-heading">Source editor</h2>
+
+        <label for="source-code">Program source</label>
+
+        <textarea id="source-code"
+                  spellcheck="false"
+                  autocomplete="off"></textarea>
+
+        <button type="button" id="run-button" disabled>
+            Run
+        </button>
+
+        <button type="button" id="step-button" disabled>
+            Step
+        </button>
+
+        <button type="button" id="stop-button" disabled>
+            Stop
+        </button>
+    </section>
+
+</main>
+
+<footer>
+    <p>Ramify Memory Laboratory</p>
+</footer>
+</body>
+</html>
