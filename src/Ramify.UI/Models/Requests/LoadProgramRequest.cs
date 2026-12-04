@@ -1,6 +1,4 @@
-﻿namespace Ramify.UI.Models.Requests;
+#nullable enable
+namespace Ramify.UI.Models.Requests;
 
-public class LoadProgramRequest
-{
-    
-}
+public sealed record LoadProgramRequest(string Source);
