@@ -5,6 +5,9 @@ const messages = new Map([
     ["ALLOCATION_NOT_FOUND", "That allocation could not be found."],
     ["SIMULATION_NOT_FOUND", "This simulation is closed or no longer available."],
     ["SIMULATION_LIMIT_REACHED", "The server has reached its active simulation limit."],
+    ["SAVED_PROGRAM_NOT_FOUND", "That saved program is no longer available."],
+    ["SAVED_PROGRAM_LIMIT_REACHED", "The library has reached its saved-program limit."],
+    ["SAVED_PROGRAM_STORE_UNAVAILABLE", "The saved-program library is temporarily unavailable."],
     ["INVALID_REQUEST", "The server rejected the request."],
     ["REQUEST_TAG_CONFLICT", "That request tag has already been used for a different command."],
     ["REQUEST_TOO_LARGE", "The program request is too large."],
@@ -23,7 +26,7 @@ export class RequestError extends Error {
     }
 }
 
-async function request(path, method, data) {
+async function request(path, method, data, root = endpoint) {
     const options = { method, mode: "same-origin", redirect: "error", cache: "no-store" };
     if (method !== "GET") options.headers = { "X-Ramify-Request-Id": crypto.randomUUID() };
     if (data !== undefined) {
@@ -32,7 +35,7 @@ async function request(path, method, data) {
     }
     let response;
     try {
-        response = await fetch(endpoint + path, options);
+        response = await fetch(root + path, options);
     } catch {
         throw new RequestError("Could not reach the simulation server.");
     }
@@ -79,3 +82,8 @@ export async function close(id) {
 
 export const isMissing = error => error instanceof RequestError && error.status === 404 &&
     error.code === "SIMULATION_NOT_FOUND";
+
+export const savedPrograms = (method = "GET", id = "", data) => {
+    if (id && (id.length !== 36 || !guid.test(id))) throw new RequestError("Invalid saved-program ID.");
+    return request(id ? `/${id}` : "", method, data, "/api/saved-programs");
+};

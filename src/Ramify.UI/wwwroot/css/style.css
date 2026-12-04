@@ -43,8 +43,7 @@ header nav {
 
 header nav a { text-decoration: none; }
 
-#guide,
-#syntax {
+:is(#guide, #syntax, #saved-programs) {
   max-width: min(38rem, calc(100% - 2 * var(--space-md)));
   max-height: calc(100% - 2 * var(--space-md));
   background: var(--color-surface);
@@ -54,8 +53,9 @@ header nav a { text-decoration: none; }
   padding: var(--space-lg);
 }
 
-:is(#guide, #syntax)::backdrop { background: var(--color-background); opacity: 0.8; }
+:is(#guide, #syntax, #saved-programs)::backdrop { background: var(--color-background); opacity: 0.8; }
 #syntax pre { white-space: pre-wrap; }
+#saved-program-form .field:not(:first-child) { margin-top: var(--space-sm); }
 
 main {
   display: grid;

@@ -3,6 +3,7 @@ import { diagnostics } from "./diagnostics.js";
 import { bindExamples } from "./examples.js";
 import { editor, isActive, readExecution, renderExecution, runButton, stepButton, stopButton } from "./execution.js";
 import { hex, memoryView, parseAddress } from "./memory.js";
+import { bindSavedPrograms } from "./saved-programs.js";
 import { capacities, defaultCapacity, readSnapshot } from "./state.js";
 
 const byId = id => document.getElementById(id);
@@ -352,6 +353,7 @@ refreshButton.addEventListener("click", () => run(async () => {
 }));
 
 bindExamples(byId("examples"), byId("example-description"), editor);
+bindSavedPrograms(editor);
 for (const name of ["guide", "syntax"]) {
     const dialog = byId(name);
     const button = byId(name + "-button");

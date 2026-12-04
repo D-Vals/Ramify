@@ -83,6 +83,7 @@
             </div>
         </header>
         <p id="example-description" role="status"></p>
+        <button type="button" id="saved-programs-button" class="btn btn-secondary" aria-haspopup="dialog">Saved programs</button>
         <label for="source-code">Program source</label>
         <textarea id="source-code" spellcheck="false" autocomplete="off" maxlength="8192">int *numbers = malloc(16);
 numbers[0] = 42;
@@ -272,6 +273,46 @@ free(p);</code></pre>
         stale Stack pointers, use-after-free, invalid and double free, invalid allocation sizes, uninitialized reads,
         missing string terminators and Stack exhaustion. A fault stops execution without committing that statement.
         The Inspector shows raw bytes even where a program read would fault.</p>
+</dialog>
+
+<dialog id="saved-programs" aria-labelledby="saved-programs-heading">
+    <h2 id="saved-programs-heading">Saved programs</h2>
+    <p>Opening replaces editor text. To use the saved settings in the simulation, apply them through Controls.</p>
+    <form id="saved-program-form">
+        <div class="field">
+            <label for="saved-program-list">Library</label>
+            <select id="saved-program-list" autofocus></select>
+        </div>
+        <button type="button" id="open-program" class="btn btn-secondary">Open</button>
+        <button type="button" id="delete-program" class="btn btn-secondary">Delete</button>
+        <button type="button" id="refresh-programs" class="btn btn-secondary">Refresh</button>
+        <div class="field">
+            <label for="saved-program-name">Program name</label>
+            <input id="saved-program-name" required maxlength="80">
+        </div>
+        <div class="field">
+            <label for="saved-program-capacity">Saved memory capacity</label>
+            <select id="saved-program-capacity">
+                <option value="64">64 bytes</option>
+                <option value="256">256 bytes</option>
+                <option value="1024">1024 bytes</option>
+                <option value="4096" selected>4096 bytes</option>
+            </select>
+        </div>
+        <div class="field">
+            <label for="saved-program-strategy">Saved allocation strategy</label>
+            <select id="saved-program-strategy">
+                <option value="0">First Fit</option>
+                <option value="1">Best Fit</option>
+            </select>
+        </div>
+        <button type="submit" id="save-program" class="btn btn-primary">Save as new</button>
+        <button type="submit" id="update-program" class="btn btn-secondary">Update opened program</button>
+    </form>
+    <p id="saved-program-status" role="status"></p>
+    <form method="dialog">
+        <button type="submit" class="btn btn-secondary">Close saved programs</button>
+    </form>
 </dialog>
 
 <footer>

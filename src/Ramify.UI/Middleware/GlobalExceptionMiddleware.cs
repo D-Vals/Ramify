@@ -1,6 +1,7 @@
 #nullable enable
 
 using Ramify.UI.Models.Responses;
+using Ramify.Infrastructure.Programs;
 
 namespace Ramify.UI.Middleware;
 
@@ -18,6 +19,13 @@ internal sealed class GlobalExceptionMiddleware(RequestDelegate next, ILogger<Gl
             context.Response.Clear();
             context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
             await context.Response.WriteAsJsonAsync(new SimulationApiError("REQUEST_TOO_LARGE"));
+        }
+        catch (Exception exception) when (!context.Response.HasStarted &&
+            context.Request.Path.StartsWithSegments("/api/saved-programs") && SavedProgramStorage.IsBusy(exception))
+        {
+            logger.LogWarning("Saved-program store is busy. Trace identifier {TraceIdentifier}.", context.TraceIdentifier);
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await context.Response.WriteAsJsonAsync(new SimulationApiError("SAVED_PROGRAM_STORE_UNAVAILABLE"));
         }
         catch (Exception exception)
         {

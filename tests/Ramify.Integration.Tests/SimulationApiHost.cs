@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
 using Ramify.UI.Controllers;
+using Ramify.Infrastructure.Programs;
 
 namespace Ramify.Integration.Tests;
 
@@ -17,7 +18,8 @@ internal sealed class SimulationApiHost(WebApplication app) : IAsyncDisposable
     };
 
     public static async Task<SimulationApiHost> StartAsync(
-        Action<WebApplicationBuilder>? configure = null, string? webRoot = null, string environment = "Development")
+        Action<WebApplicationBuilder>? configure = null, string? webRoot = null, string environment = "Development",
+        string? databasePath = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -28,9 +30,11 @@ internal sealed class SimulationApiHost(WebApplication app) : IAsyncDisposable
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
         configure?.Invoke(builder);
+        if (databasePath is not null) builder.Configuration["SavedPrograms:Path"] = databasePath;
         WebApplication app = SimulationWebHost.Build(builder);
         try
         {
+            if (databasePath is not null) await SavedProgramStorage.MigrateAsync(app.Services);
             await app.StartAsync();
             return new SimulationApiHost(app);
         }

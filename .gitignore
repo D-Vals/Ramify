@@ -422,12 +422,16 @@ FodyWeavers.xsd
 *.msm
 *.msp
 
-# Official VS Code C# Dev Kit Extension exclusion
-#*.lscache
-
-# JetBrains IDE files
+# IDE files
 .idea/
+.vs/
 
 # Build output
 **/bin/
 **/obj/
+
+# User-specific files
+*.user
+*.suo
+# Official VS Code C# Dev Kit Extension exclusion
+#*.lscache

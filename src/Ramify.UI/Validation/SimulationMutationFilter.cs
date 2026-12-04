@@ -25,7 +25,7 @@ internal sealed class SimulationMutationFilter : IAsyncActionFilter
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
     {
         var request = context.HttpContext.Request;
-        if (context.Controller is not SimulationsController || HttpMethods.IsGet(request.Method) ||
+        if (context.Controller is not (SimulationsController or SavedProgramsController) || HttpMethods.IsGet(request.Method) ||
             !request.Headers.TryGetValue(RequestIdHeader, out var values))
         {
             await next();
@@ -79,11 +79,13 @@ internal sealed class SimulationMutationFilter : IAsyncActionFilter
     private static string Fingerprint(ActionExecutingContext context)
     {
         var descriptor = (ControllerActionDescriptor)context.ActionDescriptor;
-        var arguments = descriptor.Parameters.Select(parameter => CanonicalArgument(
-            context.ActionArguments.TryGetValue(parameter.Name, out var value) ? value : null));
+        var arguments = descriptor.Parameters.Where(parameter => parameter.ParameterType != typeof(CancellationToken))
+            .Select(parameter => CanonicalArgument(
+                context.ActionArguments.TryGetValue(parameter.Name, out var value) ? value : null));
         byte[] command = JsonSerializer.SerializeToUtf8Bytes(new
         {
             context.HttpContext.Request.Method,
+            descriptor.ControllerName,
             descriptor.ActionName,
             Arguments = arguments
         });
