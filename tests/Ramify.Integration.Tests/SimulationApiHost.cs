@@ -17,12 +17,12 @@ internal sealed class SimulationApiHost(WebApplication app) : IAsyncDisposable
     };
 
     public static async Task<SimulationApiHost> StartAsync(
-        Action<WebApplicationBuilder>? configure = null, string? webRoot = null)
+        Action<WebApplicationBuilder>? configure = null, string? webRoot = null, string environment = "Development")
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(SimulationsController).Assembly.GetName().Name,
-            EnvironmentName = "Development",
+            EnvironmentName = environment,
             WebRootPath = webRoot
         });
         builder.WebHost.UseUrls("http://127.0.0.1:0");

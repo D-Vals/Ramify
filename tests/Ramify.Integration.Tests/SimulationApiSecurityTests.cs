@@ -70,7 +70,7 @@ public class SimulationApiSecurityTests
         try
         {
             await File.WriteAllTextAsync(index, "<!doctype html><title>Test fixture</title>");
-            await using var host = await SimulationApiHost.StartAsync(webRoot: webRoot.FullName);
+            await using var host = await SimulationApiHost.StartAsync(webRoot: webRoot.FullName, environment: "Production");
             Assert.Contains("Test fixture", await host.Client.GetStringAsync("/"));
 
             using var request = new HttpRequestMessage(HttpMethod.Post, Route);
