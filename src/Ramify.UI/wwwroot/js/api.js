@@ -1,0 +1,69 @@
+const endpoint = "/api/simulations";
+const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const messages = new Map([
+    ["INSUFFICIENT_MEMORY", "No contiguous free block is large enough."],
+    ["ALLOCATION_NOT_FOUND", "That allocation could not be found."],
+    ["SIMULATION_NOT_FOUND", "This simulation is closed or no longer available."],
+    ["SIMULATION_LIMIT_REACHED", "The server has reached its active simulation limit."],
+    ["INVALID_REQUEST", "The server rejected the request."],
+    ["MUTATION_OUTCOME_UNKNOWN", "The server could not confirm the operation result."]
+]);
+
+export class RequestError extends Error {
+    constructor(message, code, status, body) {
+        super(message);
+        this.code = code;
+        this.status = status;
+        this.body = body;
+    }
+}
+
+async function request(path, method, data) {
+    const options = { method, mode: "same-origin", redirect: "error", cache: "no-store" };
+    if (method !== "GET") options.headers = { "X-Ramify-Request-Id": crypto.randomUUID() };
+    if (data !== undefined) {
+        options.headers["Content-Type"] = "application/json";
+        options.body = JSON.stringify(data);
+    }
+    let response;
+    try {
+        response = await fetch(endpoint + path, options);
+    } catch {
+        throw new RequestError("Could not reach the simulation server.");
+    }
+    if (response.status === 204 && method === "DELETE") return;
+
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+        const code = body?.errorCode;
+        throw new RequestError(messages.get(code) ?? "The simulation request failed.", code, response.status, body);
+    }
+    if (!body || typeof body !== "object") throw new RequestError("The server returned an invalid response.");
+    return body;
+}
+
+export async function create(capacity) {
+    const result = await request("", "POST", { capacity });
+    if (typeof result.simulationId !== "string" || result.simulationId.length !== 36 || !guid.test(result.simulationId)) {
+        throw new RequestError("The server returned an invalid simulation ID.");
+    }
+    return result;
+}
+
+export const snapshot = id => request(`/${id}`, "GET");
+export const allocate = (id, requestedSize) => request(`/${id}/allocate`, "POST", { requestedSize });
+export const release = (id, allocationId) => request(`/${id}/free`, "POST", { allocationId });
+export const setStrategy = (id, strategy) => request(`/${id}/strategy`, "PUT", { strategy });
+export const reset = id => request(`/${id}/reset`, "POST");
+export async function close(id) {
+    try {
+        if (await request(`/${id}`, "DELETE") !== undefined) {
+            throw new RequestError("The server did not confirm closure.");
+        }
+    } catch (error) {
+        if (!isMissing(error)) throw error;
+    }
+}
+
+export const isMissing = error => error instanceof RequestError && error.status === 404 &&
+    error.code === "SIMULATION_NOT_FOUND";

@@ -21,13 +21,10 @@ internal static class SimulationWebHost
             builder.WebHost.UseUrls("http://localhost:5075");
         }
 
-        builder.Services.TryAddSingleton<ISimulationSessionManager, SimulationSessionManager>();
-        builder.Services.AddControllers(options => options.Filters.Add<InvalidRequestFilter>(int.MinValue))
-            .AddJsonOptions(options =>
-            {
-                options.JsonSerializerOptions.RespectRequiredConstructorParameters = true;
-                options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
-            });
+        builder.Services.TryAddSingleton<IConfigurableSimulationSessionManager, SimulationSessionManager>();
+        builder.Services.TryAddSingleton<ISimulationSessionManager>(services =>
+            services.GetRequiredService<IConfigurableSimulationSessionManager>());
+        ConfigureControllers(builder.Services);
 
         WebApplication app = builder.Build();
         app.UseWhen(context => context.Request.Path.StartsWithSegments("/api/simulations"),
@@ -39,6 +36,20 @@ internal static class SimulationWebHost
         app.UseStaticFiles();
         app.MapControllers();
         return app;
+    }
+
+    private static void ConfigureControllers(IServiceCollection services)
+    {
+        services.AddSingleton<SimulationMutationFilter>();
+        services.AddControllers(options =>
+        {
+            options.Filters.Add<InvalidRequestFilter>(int.MinValue);
+            options.Filters.AddService<SimulationMutationFilter>();
+        }).AddJsonOptions(options =>
+        {
+            options.JsonSerializerOptions.RespectRequiredConstructorParameters = true;
+            options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict;
+        });
     }
 
     private static Task DisableCaching(HttpContext context, RequestDelegate next)

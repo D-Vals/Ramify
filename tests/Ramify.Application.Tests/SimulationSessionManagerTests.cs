@@ -50,8 +50,8 @@ public class SimulationSessionManagerTests
         Parallel.For(0, results.Length, index => results[index] = manager.Create());
 
         Guid[] ids = results.OfType<Guid>().ToArray();
-        Assert.Equal(32, ids.Length);
-        Assert.Equal(32, ids.Distinct().Count());
+        Assert.Equal(16, ids.Length);
+        Assert.Equal(16, ids.Distinct().Count());
         Assert.All(ids, id => Assert.NotNull(manager.Get(id)));
         Assert.Null(manager.Create());
 
@@ -67,10 +67,10 @@ public class SimulationSessionManagerTests
     public void ConcurrentDeletionAndCreationKeepTheRegistryConsistent()
     {
         ISimulationSessionManager manager = new SimulationSessionManager();
-        Guid[] original = Enumerable.Range(0, 32).Select(_ => Assert.IsType<Guid>(manager.Create())).ToArray();
+        Guid[] original = Enumerable.Range(0, 16).Select(_ => Assert.IsType<Guid>(manager.Create())).ToArray();
         var created = new ConcurrentBag<Guid>();
 
-        Parallel.For(0, 96, index =>
+        Parallel.For(0, 48, index =>
         {
             if (index % 3 == 0)
             {
@@ -85,11 +85,60 @@ public class SimulationSessionManagerTests
         Assert.All(original, id => Assert.Null(manager.Get(id)));
         Assert.All(created, id => Assert.NotNull(manager.Get(id)));
         Assert.Equal(created.Count, created.Distinct().Count());
-        Assert.InRange(created.Count, 0, 32);
-        for (int remaining = created.Count; remaining < 32; remaining++)
+        Assert.InRange(created.Count, 0, 16);
+        for (int remaining = created.Count; remaining < 16; remaining++)
         {
             Assert.NotNull(manager.Create());
         }
         Assert.Null(manager.Create());
+    }
+
+    [Fact]
+    public void SuccessfulConcurrentLookupsRefreshActivityAndExpiredReferencesRemainUsable()
+    {
+        var clock = new ManualClock();
+        var manager = new SimulationSessionManager(clock);
+        Guid id = Assert.IsType<Guid>(manager.Create(64));
+        var acquired = Assert.IsAssignableFrom<IMemorySimulationService>(manager.Get(id));
+        clock.Advance(TimeSpan.FromMinutes(29));
+        Parallel.For(0, 48, _ => Assert.Same(acquired, manager.Get(id)));
+        clock.Advance(TimeSpan.FromMinutes(29));
+        Assert.Null(manager.Get(Guid.Empty));
+        clock.Advance(TimeSpan.FromMinutes(1));
+
+        Assert.Null(manager.Get(id));
+        Assert.False(manager.Delete(id));
+        Assert.True(acquired.Allocate(32).Success);
+        Assert.Null(manager.Get(id));
+    }
+
+    [Fact]
+    public void ExpiryReclaimsSlotsBeforeConcurrentAdmissionAndKeepsRefreshedSessions()
+    {
+        var clock = new ManualClock();
+        var manager = new SimulationSessionManager(clock);
+        var original = Enumerable.Range(0, 16).Select(_ => Assert.IsType<Guid>(manager.Create(64))).ToArray();
+        Assert.Null(manager.Create());
+        Assert.Throws<ArgumentOutOfRangeException>(() => manager.Create(128));
+        clock.Advance(TimeSpan.FromMinutes(29));
+        Assert.NotNull(manager.Get(original[0]));
+        clock.Advance(TimeSpan.FromMinutes(1));
+        var created = new Guid?[64];
+
+        Parallel.For(0, created.Length, index => created[index] = manager.Create(256));
+
+        Assert.Equal(15, created.OfType<Guid>().Distinct().Count());
+        Assert.NotNull(manager.Get(original[0]));
+        Assert.All(original.Skip(1), id => Assert.Null(manager.Get(id)));
+        Assert.Null(manager.Create());
+    }
+
+    private sealed class ManualClock : TimeProvider
+    {
+        private long _timestamp;
+
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => Interlocked.Read(ref _timestamp);
+        public void Advance(TimeSpan duration) => Interlocked.Add(ref _timestamp, duration.Ticks);
     }
 }

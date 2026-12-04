@@ -204,15 +204,17 @@ public class SimulationApiTests
         try
         {
             var created = responses.Where(response => response.StatusCode == HttpStatusCode.Created).ToArray();
-            Assert.Equal(32, created.Length);
-            Assert.Equal(32, created.Select(response => response.Headers.Location).Distinct().Count());
+            Assert.Equal(16, created.Length);
+            Assert.Equal(16, created.Select(response => response.Headers.Location).Distinct().Count());
             var rejected = responses.Except(created).ToArray();
-            Assert.Equal(16, rejected.Length);
+            Assert.Equal(32, rejected.Length);
             foreach (var response in rejected)
             {
                 await AssertErrorAsync(response, HttpStatusCode.Conflict, "SIMULATION_LIMIT_REACHED");
             }
 
+            using var invalid = await host.Client.PostAsJsonAsync(Route, new { capacity = 128 });
+            await AssertErrorAsync(invalid, HttpStatusCode.BadRequest, "INVALID_REQUEST");
             using var deleted = await host.Client.DeleteAsync(created[0].Headers.Location);
             AssertStatus(HttpStatusCode.NoContent, deleted);
             using var replacement = await host.Client.PostAsync(Route, null);
@@ -225,6 +227,85 @@ public class SimulationApiTests
                 response.Dispose();
             }
         }
+    }
+
+    [Theory]
+    [InlineData("{}", 4096)]
+    [InlineData("null", 4096)]
+    [InlineData("{\"capacity\":null}", 4096)]
+    [InlineData("{\"capacity\":64}", 64)]
+    [InlineData("{\"capacity\":256}", 256)]
+    [InlineData("{\"capacity\":1024}", 1024)]
+    [InlineData("{\"capacity\":4096}", 4096)]
+    public async Task CreationAcceptsOptionalCapacityAndKeepsSessionsIndependent(string json, int capacity)
+    {
+        await using var host = await SimulationApiHost.StartAsync();
+        string other = await CreateAsync(host.Client);
+        using var response = await host.Client.PostAsync(Route, new StringContent(json, Encoding.UTF8, "application/json"));
+        AssertStatus(HttpStatusCode.Created, response);
+        var current = Assert.IsType<CreateSimulationResponse>(await response.Content.ReadFromJsonAsync<CreateSimulationResponse>());
+        Assert.Equal(capacity, current.Snapshot.Capacity);
+        Assert.Equal(new byte[capacity], current.Snapshot.Bytes);
+        Assert.Equal(capacity / 2, current.Snapshot.Statistics.FreeBytes);
+        Assert.Equal(capacity, (await RetrieveAsync(host.Client, response.Headers.Location!.AbsolutePath)).Capacity);
+        using var allocated = await host.Client.PostAsJsonAsync(response.Headers.Location.AbsolutePath + "/allocate", new { requestedSize = 1 });
+        Assert.True((await ReadOperationAsync(HttpStatusCode.OK, allocated)).Success);
+        Assert.Empty((await RetrieveAsync(host.Client, other)).Allocations);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("64")]
+    [InlineData("{")]
+    [InlineData("{\"capacity\":128}")]
+    [InlineData("{\"capacity\":64.5}")]
+    [InlineData("{\"capacity\":\"64\"}")]
+    public async Task CreationRejectsMalformedAndUnsupportedCapacity(string json)
+    {
+        await using var host = await SimulationApiHost.StartAsync();
+        using var response = await host.Client.PostAsync(Route, new StringContent(json, Encoding.UTF8, "application/json"));
+        await AssertErrorAsync(response, HttpStatusCode.BadRequest, "INVALID_REQUEST");
+    }
+
+    [Fact]
+    public async Task ReplayedMutationIsRejectedAndGetShowsOneAllocation()
+    {
+        await using var host = await SimulationApiHost.StartAsync();
+        string session = await CreateAsync(host.Client);
+        Guid requestId = Guid.NewGuid();
+
+        var responses = await Task.WhenAll(
+            SendTaggedPostAsync(host.Client, session + "/allocate", requestId, new { requestedSize = 5 }),
+            SendTaggedPostAsync(host.Client, session + "/allocate", requestId, new { requestedSize = 5 }));
+        using var first = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+        using var replay = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.True((await ReadOperationAsync(HttpStatusCode.OK, first)).Success);
+        await AssertErrorAsync(replay, HttpStatusCode.Conflict, "MUTATION_OUTCOME_UNKNOWN");
+        var reconciled = await RetrieveAsync(host.Client, session);
+        Assert.Equal(5, reconciled.Statistics.AllocatedBytes);
+        Assert.Equal("1", Assert.Single(reconciled.Allocations).Id);
+    }
+
+    [Fact]
+    public async Task ReplayedCreationDoesNotConsumeAnotherSlot()
+    {
+        await using var host = await SimulationApiHost.StartAsync();
+        Guid requestId = Guid.NewGuid();
+        using var created = await SendTaggedPostAsync(host.Client, Route, requestId, new { capacity = 64 });
+        AssertStatus(HttpStatusCode.Created, created);
+        using var replay = await SendTaggedPostAsync(host.Client, Route, requestId, new { capacity = 64 });
+        await AssertErrorAsync(replay, HttpStatusCode.Conflict, "MUTATION_OUTCOME_UNKNOWN");
+
+        for (int index = 0; index < 15; index++) await CreateAsync(host.Client);
+        using var full = await host.Client.PostAsync(Route, null);
+        await AssertErrorAsync(full, HttpStatusCode.Conflict, "SIMULATION_LIMIT_REACHED");
+    }
+
+    private static async Task<HttpResponseMessage> SendTaggedPostAsync(HttpClient client, string path, Guid requestId, object body)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, path) { Content = JsonContent.Create(body) };
+        request.Headers.Add("X-Ramify-Request-Id", requestId.ToString("D"));
+        return await client.SendAsync(request);
     }
 
     [Fact]

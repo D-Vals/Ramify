@@ -12,6 +12,41 @@ namespace Ramify.Application.Tests;
 
 public class MemorySimulationServiceTests
 {
+    [Theory]
+    [InlineData(64, 4, 12, 32, 16)]
+    [InlineData(256, 16, 48, 128, 64)]
+    [InlineData(1024, 64, 192, 512, 256)]
+    [InlineData(4096, 256, 768, 2048, 1024)]
+    public void ConfiguredLayoutsPartitionMemoryAndPreserveHeapInvariants(int capacity, int reserved, int statics, int heap, int stack)
+    {
+        var service = new MemorySimulationService(capacity);
+        var initial = service.GetSnapshot();
+        Assert.Equal(new byte[capacity], initial.Bytes);
+        Assert.Equal(new MemoryRegionSnapshot[]
+        {
+            new("Reserved", 0, reserved), new("Static", (ulong)reserved, statics),
+            new("Heap", (ulong)(reserved + statics), heap), new("Stack", (ulong)(capacity - stack), stack)
+        }, initial.Regions);
+        Assert.Equal(new HeapStatistics(heap, 0, heap, heap, 0), initial.Statistics);
+        Assert.True(service.Allocate(heap / 2).Success);
+        Assert.True(service.Allocate(heap / 2).Success);
+        Assert.False(service.Allocate(1).Success);
+        Assert.True(service.Free(1).Success);
+        Assert.Equal(initial.Blocks, service.Free(2).Snapshot.Blocks);
+        service.SetStrategy(AllocationStrategyType.BestFit);
+        var reset = service.Reset();
+        Assert.Equal(capacity, reset.Capacity);
+        Assert.Equal(AllocationStrategyType.BestFit, reset.Strategy);
+        Assert.Equal("3", Assert.Single(service.Allocate(heap).Snapshot.Allocations).Id);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(128)]
+    [InlineData(8192)]
+    public void UnsupportedCapacitiesAreRejected(int capacity) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemorySimulationService(capacity));
+
     [Fact]
     public void DefaultSnapshotContainsZeroedMemoryAndTheDefaultFreeHeap()
     {

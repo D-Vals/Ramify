@@ -3,41 +3,44 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self';">
     <title>RAMIFY — Interactive memory laboratory</title>
     <link rel="stylesheet" href="css/colors.css">
     <link rel="stylesheet" href="css/properties.css">
     <link rel="stylesheet" href="css/style.css">
-    <script src="js/app.js" defer></script>
+    <script src="js/app.js" type="module"></script>
 </head>
 <body>
 <header>
     <h1><span class="logo-highlight">RAM</span>IFY</h1>
-    <button type="button" id="close-button" class="btn btn-secondary">Close</button>
+    <nav aria-label="Main navigation">
+        <a class="btn btn-secondary" href="#laboratory">Laboratory</a>
+        <button type="button" id="guide-button" class="btn btn-secondary" aria-haspopup="dialog">Guide</button>
+        <span>Student</span>
+    </nav>
 </header>
 
-<main>
-    <section class="panel" aria-labelledby="stats-heading">
-        <h2 id="stats-heading">Simulation statistics</h2>
+<main id="laboratory" tabindex="-1">
+    <section class="panel" aria-label="Simulation statistics">
         <dl class="stats-list">
             <div>
-                <dt>Capacity</dt>
+                <dt>Capacity:</dt>
                 <dd id="memory-capacity">—</dd>
             </div>
             <div>
-                <dt>Allocated bytes</dt>
+                <dt>Allocated bytes:</dt>
                 <dd id="allocated-bytes">—</dd>
             </div>
             <div>
-                <dt>Free bytes</dt>
+                <dt>Free bytes:</dt>
                 <dd id="free-bytes">—</dd>
             </div>
             <div>
-                <dt>Largest free block</dt>
+                <dt>Largest free block:</dt>
                 <dd id="largest-free-block">—</dd>
             </div>
             <div>
-                <dt>Allocations</dt>
+                <dt>Allocations:</dt>
                 <dd id="allocation-count">—</dd>
             </div>
         </dl>
@@ -56,13 +59,46 @@
         </ul>
     </section>
 
+    <section class="panel" aria-labelledby="editor-heading">
+        <h2 id="editor-heading">Code editor</h2>
+        <label for="source-code">Program source</label>
+        <textarea id="source-code" spellcheck="false" autocomplete="off">#include &lt;stdlib.h&gt;
+
+static int lessons = 1;
+
+int main(void)
+{
+    int samples[3] = {4, 8, 15};
+    int *numbers = malloc(16);
+    if (numbers == NULL) return 1;
+
+    numbers[0] = 42;
+    numbers[1] = 25;
+    free(numbers);
+    return samples[0] + lessons;
+}</textarea>
+        <button type="button" id="run-button" class="btn btn-secondary" disabled>Run</button>
+        <button type="button" id="step-button" class="btn btn-secondary" disabled>Step</button>
+        <button type="button" id="stop-button" class="btn btn-secondary" disabled>Stop</button>
+        <p>Execution requires interpreter support.</p>
+    </section>
+
     <aside aria-label="Controls and inspector">
         <section class="panel" aria-labelledby="controls-heading">
             <h2 id="controls-heading">Controls</h2>
+            <div class="field">
+                <label for="simulation-capacity">Memory capacity</label>
+                <select id="simulation-capacity" disabled>
+                    <option value="64">64 bytes</option>
+                    <option value="256">256 bytes</option>
+                    <option value="1024">1024 bytes</option>
+                    <option value="4096" selected>4096 bytes</option>
+                </select>
+            </div>
             <form id="allocation-form">
                 <div class="field">
                     <label for="allocation-strategy">Strategy selector</label>
-                    <select id="allocation-strategy" name="strategy">
+                    <select id="allocation-strategy" name="strategy" disabled>
                         <option value="0">First Fit</option>
                         <option value="1">Best Fit</option>
                     </select>
@@ -70,12 +106,14 @@
 
                 <div class="field">
                     <label for="allocation-size">Allocation size</label>
-                    <input type="number" id="allocation-size" name="size" min="1" required>
+                    <input type="number" id="allocation-size" name="size" min="1" max="2147483647" required disabled>
                 </div>
 
-                <button type="submit" class="btn btn-primary">Allocate</button>
-                <button type="button" id="reset-button" class="btn btn-secondary">Reset</button>
+                <button type="submit" class="btn btn-primary" disabled>Allocate</button>
+                <button type="button" id="reset-button" class="btn btn-secondary" disabled>Reset</button>
             </form>
+            <button type="button" id="start-simulation" class="btn btn-secondary" hidden>Start simulation</button>
+            <button type="button" id="refresh-simulation" class="btn btn-secondary" hidden>Refresh simulation</button>
             <p id="status-message" role="status" aria-live="polite"></p>
         </section>
 
@@ -83,7 +121,8 @@
             <h2 id="inspector-heading">Inspector</h2>
             <div class="field">
                 <label for="inspector-address">Address</label>
-                <input type="text" id="inspector-address" name="address" placeholder="0x0000">
+                <input type="text" id="inspector-address" name="address" placeholder="0x0000" aria-describedby="address-hint" disabled>
+                <span id="address-hint">Enter decimal or 0x hexadecimal, then press Enter.</span>
             </div>
             <dl id="memory-inspector">
                 <dt>Address</dt>
@@ -131,29 +170,26 @@
         </div>
     </section>
 
-    <section class="panel" aria-labelledby="editor-heading" hidden>
-        <h2 id="editor-heading">Source editor</h2>
-
-        <label for="source-code">Program source</label>
-
-        <textarea id="source-code"
-                  spellcheck="false"
-                  autocomplete="off"></textarea>
-
-        <button type="button" id="run-button" disabled>
-            Run
-        </button>
-
-        <button type="button" id="step-button" disabled>
-            Step
-        </button>
-
-        <button type="button" id="stop-button" disabled>
-            Stop
-        </button>
-    </section>
-
 </main>
+
+<dialog id="guide" aria-labelledby="guide-heading">
+    <h2 id="guide-heading">Laboratory guide</h2>
+    <h3>Memory regions</h3>
+    <p>Reserved addresses are set aside. Static memory represents data that lasts for the program run.
+        The Heap is where these controls allocate and free memory. The Stack represents temporary function data.</p>
+    <h3>Allocation strategies</h3>
+    <p>First Fit takes the first suitable free block in address order. Best Fit takes the smallest suitable block,
+        choosing the lowest address when blocks tie. Fragmentation splits free space into holes, so an allocation
+        may fail even when the total free space is sufficient.</p>
+    <h3>Using the laboratory</h3>
+    <p>Enter a size and select Allocate. Free a block from the active allocations table. Reset clears the simulation
+        at the current capacity. Changing capacity starts a fresh simulation. Select a cell or enter a decimal or
+        hexadecimal address to inspect it. Use arrow keys within the map and check the console for results.</p>
+    <p>The code editor is for writing and reading examples. Its contents do not execute or change simulated memory.</p>
+    <form method="dialog">
+        <button type="submit" class="btn btn-secondary" autofocus>Close guide</button>
+    </form>
+</dialog>
 
 <footer>
     <p>Ramify Memory Laboratory</p>

@@ -17,14 +17,33 @@ public sealed class MemorySimulationService : IMemorySimulationService
     private readonly IReadOnlyList<MemoryRegionSnapshot> _regions;
     private readonly int _heapCapacity;
 
-    public MemorySimulationService()
+    public MemorySimulationService() : this(4096)
     {
-        var layout = new MemoryLayout();
+    }
+
+    public MemorySimulationService(int capacity)
+    {
+        ValidateCapacity(capacity);
+        int unit = capacity / 16;
+        var layout = new MemoryLayout(capacity, [
+            new(MemoryRegionType.Reserved, 0, unit),
+            new(MemoryRegionType.Static, (ulong)unit, 3 * unit),
+            new(MemoryRegionType.Heap, (ulong)(4 * unit), 8 * unit),
+            new(MemoryRegionType.Stack, (ulong)(12 * unit), 4 * unit)
+        ]);
         _memory = new PhysicalMemory(layout.Capacity);
         _heap = new HeapAllocator(layout, _strategy);
         _heapCapacity = layout.GetRegion(MemoryRegionType.Heap).Length;
         _regions = Array.AsReadOnly(layout.Regions.Select(region =>
             new MemoryRegionSnapshot(region.Type.ToString(), region.Start, region.Length)).ToArray());
+    }
+
+    internal static void ValidateCapacity(int capacity)
+    {
+        if (capacity is not (64 or 256 or 1024 or 4096))
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity), capacity, "Unsupported simulation capacity.");
+        }
     }
 
     public SimulationSnapshot GetSnapshot()

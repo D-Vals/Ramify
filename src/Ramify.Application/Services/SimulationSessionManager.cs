@@ -4,16 +4,32 @@ using Ramify.Application.Interfaces;
 
 namespace Ramify.Application.Services;
 
-public sealed class SimulationSessionManager : ISimulationSessionManager
+public sealed class SimulationSessionManager : IConfigurableSimulationSessionManager
 {
-    private const int MaximumSessions = 32;
+    private const int MaximumSessions = 16;
+    private static readonly TimeSpan InactivityLimit = TimeSpan.FromMinutes(30);
     private readonly object _sync = new();
-    private readonly Dictionary<Guid, IMemorySimulationService> _sessions = [];
+    private readonly Dictionary<Guid, (IMemorySimulationService Simulation, long LastAccess)> _sessions = [];
+    private readonly TimeProvider _clock;
 
-    public Guid? Create()
+    public SimulationSessionManager() : this(TimeProvider.System)
     {
+    }
+
+    internal SimulationSessionManager(TimeProvider clock)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        _clock = clock;
+    }
+
+    public Guid? Create() => Create(4096);
+
+    public Guid? Create(int capacity)
+    {
+        MemorySimulationService.ValidateCapacity(capacity);
         lock (_sync)
         {
+            PruneExpired(_clock.GetTimestamp());
             if (_sessions.Count >= MaximumSessions)
             {
                 return null;
@@ -26,7 +42,7 @@ public sealed class SimulationSessionManager : ISimulationSessionManager
             }
             while (_sessions.ContainsKey(id));
 
-            _sessions.Add(id, new MemorySimulationService());
+            _sessions.Add(id, (new MemorySimulationService(capacity), _clock.GetTimestamp()));
             return id;
         }
     }
@@ -35,7 +51,15 @@ public sealed class SimulationSessionManager : ISimulationSessionManager
     {
         lock (_sync)
         {
-            return _sessions.GetValueOrDefault(simulationId);
+            long now = _clock.GetTimestamp();
+            PruneExpired(now);
+            if (!_sessions.TryGetValue(simulationId, out var session))
+            {
+                return null;
+            }
+
+            _sessions[simulationId] = (session.Simulation, now);
+            return session.Simulation;
         }
     }
 
@@ -43,8 +67,20 @@ public sealed class SimulationSessionManager : ISimulationSessionManager
     {
         lock (_sync)
         {
-            // An operation that already obtained the service can finish using that reference.
+            PruneExpired(_clock.GetTimestamp());
             return _sessions.Remove(simulationId);
+        }
+    }
+
+    private void PruneExpired(long now)
+    {
+        // Dictionary removal preserves its enumerator on .NET 10.
+        foreach (var (id, session) in _sessions)
+        {
+            if (_clock.GetElapsedTime(session.LastAccess, now) >= InactivityLimit)
+            {
+                _sessions.Remove(id);
+            }
         }
     }
 }

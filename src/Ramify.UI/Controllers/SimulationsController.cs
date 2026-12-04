@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Ramify.Application.Interfaces;
 using Ramify.UI.Models.Requests;
 using Ramify.UI.Models.Responses;
@@ -10,12 +11,23 @@ namespace Ramify.UI.Controllers;
 
 [ApiController]
 [Route("api/simulations")]
-public sealed class SimulationsController(ISimulationSessionManager sessions) : ControllerBase
+public sealed class SimulationsController(
+    ISimulationSessionManager sessions, IConfigurableSimulationSessionManager configurableSessions) : ControllerBase
 {
     [HttpPost]
-    public IActionResult CreateSimulation()
+    public IActionResult CreateSimulation([FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreateSimulationRequest? request)
     {
-        if (sessions.Create() is not Guid id)
+        Guid? created;
+        try
+        {
+            created = request?.Capacity is int capacity ? configurableSessions.Create(capacity) : sessions.Create();
+        }
+        catch (ArgumentOutOfRangeException exception) when (exception.ParamName == "capacity")
+        {
+            return BadRequest(SimulationApiError.InvalidRequest);
+        }
+
+        if (created is not Guid id)
         {
             return Conflict(SimulationApiError.SessionLimitReached);
         }
