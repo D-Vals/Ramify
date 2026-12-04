@@ -1,6 +1,8 @@
-﻿namespace Ramify.Application.Interfaces;
+﻿#nullable enable
 
-public interface IConfigurableSimulationManager
+namespace Ramify.Application.Interfaces;
+
+public interface IConfigurableSimulationSessionManager : ISimulationSessionManager
 {
-    
+    Guid? Create(int capacity);
 }
