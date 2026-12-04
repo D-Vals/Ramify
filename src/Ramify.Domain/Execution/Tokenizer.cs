@@ -5,8 +5,8 @@ namespace Ramify.Domain.Execution;
 internal static class Tokenizer
 {
     internal const int MaximumSourceLength = 8192;
-    internal enum Kind { Symbol, Identifier, Number, End }
-    internal readonly record struct Token(Kind Type, string Text, Location Span);
+    internal enum Kind { Symbol, Identifier, Number, Character, String, End }
+    internal readonly record struct Token(Kind Type, string Text, Location Span, byte[]? Bytes = null);
 
     internal static IReadOnlyList<Token> Scan(string source)
     {
@@ -63,6 +63,7 @@ internal static class Tokenizer
         internal Token Read()
         {
             Location start = At();
+            if (Current is '\'' or '"') return ReadLiteral(start);
             Kind kind;
             if (IsLetter(Current))
             {
@@ -86,6 +87,51 @@ internal static class Tokenizer
 
             return new(kind, source[start.Offset.._offset], Span(start));
         }
+
+        private Token ReadLiteral(Location start)
+        {
+            char quote = Current;
+            var bytes = new List<byte>();
+            Advance();
+            while (!AtEnd && Current != quote)
+            {
+                if (quote == '\'' && bytes.Count == 1) throw InvalidLiteral(start);
+                if (Current is < ' ' or > '~') throw InvalidLiteral(At());
+                if (Current == '\\') bytes.Add(ReadEscape());
+                else
+                {
+                    bytes.Add((byte)Current);
+                    Advance();
+                }
+            }
+
+            if (AtEnd || (quote == '\'' && bytes.Count == 0)) throw InvalidLiteral(start);
+            Advance();
+            return new(quote == '\'' ? Kind.Character : Kind.String,
+                source[start.Offset.._offset], Span(start), bytes.ToArray());
+        }
+
+        private byte ReadEscape()
+        {
+            Location start = At();
+            Advance();
+            if (AtEnd) throw InvalidLiteral(start);
+            byte value = Current switch
+            {
+                '\\' or '\'' or '"' => (byte)Current,
+                '0' => 0,
+                'n' => (byte)'\n',
+                'r' => (byte)'\r',
+                't' => (byte)'\t',
+                _ => throw InvalidLiteral(start.Through(At()))
+            };
+            Advance();
+            if (value == 0 && !AtEnd && Current is >= '0' and <= '7') throw InvalidLiteral(start.Through(At()));
+            return value;
+        }
+
+        private static ProgramFault InvalidLiteral(Location span) =>
+            new("INVALID_LITERAL", "Malformed ASCII character or string literal.", span);
 
         private Location Span(Location start) => start with { Length = _offset - start.Offset };
         private static bool IsLetter(char c) => char.IsAsciiLetter(c) || c == '_';

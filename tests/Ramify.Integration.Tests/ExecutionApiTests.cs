@@ -89,6 +89,36 @@ public sealed class ExecutionApiTests
     }
 
     [Fact]
+    public async Task CharacterArraysKeepSnapshotShapeAndFaultsDoNotCrossObjectsOrSessions()
+    {
+        await using var host = await SimulationApiHost.StartAsync();
+        string path = await CreateAsync(host.Client);
+        string other = await CreateAsync(host.Client);
+        const string source = """
+            char neighbor[] = "";
+            char s[3] = "<b>"; print(s[0]); print(s);
+            """;
+        using var load = await host.Client.PostAsJsonAsync(path + "/execution/load", new { source });
+        var loaded = await load.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(loaded.GetProperty("accepted").GetBoolean());
+        string execution = path + "/execution/" + loaded.GetProperty("snapshot").GetProperty("executionId").GetGuid();
+        using var run = await host.Client.PostAsync(execution + "/run", null);
+        var result = await run.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Faulted", result.GetProperty("status").GetString());
+        Assert.Equal("<", Assert.Single(result.GetProperty("output").EnumerateArray()).GetString());
+        var array = result.GetProperty("variables")[1];
+        Assert.Equal("char[3]", array.GetProperty("type").GetString());
+        Assert.Equal("60", array.GetProperty("address").GetString());
+        Assert.True(array.GetProperty("isInitialized").GetBoolean());
+        Assert.Equal(new byte[] { 60, 98, 62, 0 }, result.GetProperty("memory").GetProperty("bytes").GetBytesFromBase64()[60..]);
+        var fault = Assert.Single(result.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal("UNTERMINATED_STRING", fault.GetProperty("code").GetString());
+        Assert.Equal(2, fault.GetProperty("span").GetProperty("line").GetInt32());
+        var idle = await host.Client.GetFromJsonAsync<JsonElement>(other + "/execution");
+        Assert.Equal(new byte[64], idle.GetProperty("memory").GetProperty("bytes").GetBytesFromBase64());
+    }
+
+    [Fact]
     public async Task ReplayHistoryEvictsOldestCompletedTagAtItsBound()
     {
         await using var host = await SimulationApiHost.StartAsync();

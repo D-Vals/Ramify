@@ -34,14 +34,7 @@ internal sealed class Parser(IReadOnlyList<Token> tokens)
     private Statement ParseStatement()
     {
         Location first = Current.Span;
-        if (Current.Text is "int" or "char")
-        {
-            var kind = Take().Text == "int" ? MemoryValueKind.Int32 : MemoryValueKind.Char8;
-            var type = new ValueType(kind, Accept("*"));
-            Name name = ParseName();
-            var initial = Accept("=") ? Initializer() : null;
-            return new Declaration(type, name, initial, first.Through(Expect(";").Span));
-        }
+        if (Current.Text is "int" or "char") return ParseDeclaration(first);
         if (Current.Text is "print" or "free" && tokens[_index + 1].Text == "(")
         {
             bool print = Take().Text == "print";
@@ -55,6 +48,47 @@ internal sealed class Parser(IReadOnlyList<Token> tokens)
         Expect("=");
         var value = Initializer();
         return new Assignment(target, value, first.Through(Expect(";").Span));
+    }
+
+    private Statement ParseDeclaration(Location first)
+    {
+        var kind = Take().Text == "int" ? MemoryValueKind.Int32 : MemoryValueKind.Char8;
+        var type = new ValueType(kind, Accept("*"));
+        Name name = ParseName();
+        if (Current.Text == "[" && type == ValueType.Char8) return ParseArray(first, name);
+        var initial = Accept("=") ? Initializer() : null;
+        return new Declaration(type, name, initial, first.Through(Expect(";").Span));
+    }
+
+    private ArrayDeclaration ParseArray(Location first, Name name)
+    {
+        Expect("[");
+        int length = Current.Text == "]" ? 0 : ParseArraySize();
+        Expect("]");
+        byte[]? initializer = null;
+        if (Accept("="))
+        {
+            if (Current.Type != Kind.String)
+                throw Error("TYPE_MISMATCH", "Expected a string initializer.", Current.Span);
+            var literal = Take();
+            initializer = literal.Bytes!;
+            if (length == 0) length = initializer.Length + 1;
+            if (initializer.Length > length)
+                throw Error("TYPE_MISMATCH", "The string does not fit in the character array.", literal.Span);
+        }
+        if (length == 0)
+            throw Error("INVALID_SYNTAX", "An inferred array size requires an initializer.", Current.Span);
+        return new(name, length, initializer, first.Through(Expect(";").Span));
+    }
+
+    private int ParseArraySize()
+    {
+        var token = Current;
+        if (token.Type != Kind.Number ||
+            !int.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int length) || length == 0)
+            throw Error("INVALID_LITERAL", "Array size must be a positive Int32 literal.", token.Span);
+        Take();
+        return length;
     }
 
     private Expression Initializer()
@@ -109,6 +143,11 @@ internal sealed class Parser(IReadOnlyList<Token> tokens)
             return expression;
         }
         if (Match("NULL")) return new NullValue(Take().Span);
+        if (Current.Type == Kind.Character)
+        {
+            var literal = Take();
+            return new Character(literal.Bytes![0], literal.Span);
+        }
         if (Current.Type != Kind.Number) return ParseName();
         var token = Take();
         if (!int.TryParse(token.Text, NumberStyles.None, CultureInfo.InvariantCulture, out int value))

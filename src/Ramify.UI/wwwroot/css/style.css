@@ -43,7 +43,8 @@ header nav {
 
 header nav a { text-decoration: none; }
 
-#guide {
+#guide,
+#syntax {
   max-width: min(38rem, calc(100% - 2 * var(--space-md)));
   max-height: calc(100% - 2 * var(--space-md));
   background: var(--color-surface);
@@ -53,7 +54,8 @@ header nav a { text-decoration: none; }
   padding: var(--space-lg);
 }
 
-#guide::backdrop { background: var(--color-background); opacity: 0.8; }
+:is(#guide, #syntax)::backdrop { background: var(--color-background); opacity: 0.8; }
+#syntax pre { white-space: pre-wrap; }
 
 main {
   display: grid;
@@ -103,6 +105,18 @@ aside {
   margin: 0;
 }
 
+.panel-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  max-width: 100%;
+}
+
+.panel-picker select { width: auto; max-width: 100%; }
+#example-description { margin: 0 0 var(--space-sm); }
+#example-description:empty { display: none; }
+
 #clear-console {
   background-color: var(--color-clear-console);
   border: 1px solid var(--color-text-muted);
@@ -150,7 +164,7 @@ main > section:nth-of-type(2) {
   container-type: size;
   display: grid;
   place-content: center;
-  overflow: auto;
+  overflow: clip;
   gap: var(--cell-gap);
   padding: 0.75rem;
   background-color: var(--color-console);
@@ -185,16 +199,25 @@ main > section:nth-of-type(2) {
   color: var(--color-text-muted);
 }
 
-.memory-byte { display: none; }
+.memory-byte {
+  display: none;
+  z-index: 1;
+  font: 0.65rem var(--font-mono);
+  color: var(--color-console);
+}
+
+:is(.is-reserved, .is-heap-free) > .memory-byte { color: var(--color-write); }
+
+@container (min-width: 0.75rem) {
+  [data-byte-mode="ascii"] .memory-byte { display: block; }
+}
 
 @container (min-width: 1.35rem) {
-  .memory-byte {
-    display: block;
-    font: 0.65rem var(--font-mono);
-    color: var(--color-console);
-  }
+  [data-byte-mode="hex"] .memory-byte { display: block; }
+}
 
-  :is(.is-reserved, .is-heap-free) > .memory-byte { color: var(--color-write); }
+@container (min-width: 1.65rem) {
+  [data-byte-mode="decimal"] .memory-byte { display: block; }
 }
 
 .memory-cell[data-event]::after {
@@ -207,7 +230,10 @@ main > section:nth-of-type(2) {
 [data-event="Read"] { --event-color: var(--color-read); }
 [data-event="Write"] { --event-color: var(--color-write); }
 [data-event="Allocate"] { --event-color: var(--color-success); }
-[data-event="Release"] { --event-color: var(--color-warning); }
+.memory-cell[data-event="Release"]::after {
+  border: 0;
+  background: color-mix(in srgb, var(--color-release) 32%, transparent);
+}
 [data-event="Fault"] { --event-color: var(--color-violation); }
 
 .is-reserved { background-color: var(--color-reserved); }

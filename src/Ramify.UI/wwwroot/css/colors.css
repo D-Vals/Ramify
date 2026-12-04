@@ -21,6 +21,7 @@
   /* Memory interactions */
   --color-read: #22d3ee;
   --color-write: #f8fafc;
+  --color-release: #6d50bd;
   --color-selected: #e2e8f0;
 
   /* Diagnostics */

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="css/colors.css">
     <link rel="stylesheet" href="css/properties.css">
     <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <script src="js/app.js" type="module"></script>
 </head>
 <body>
@@ -16,6 +17,7 @@
     <nav aria-label="Main navigation">
         <a class="btn btn-secondary" href="#laboratory">Laboratory</a>
         <button type="button" id="guide-button" class="btn btn-secondary" aria-haspopup="dialog">Guide</button>
+        <button type="button" id="syntax-button" class="btn btn-secondary" aria-haspopup="dialog">Syntax</button>
         <span>Diego Valdivia</span>
     </nav>
 </header>
@@ -47,10 +49,20 @@
     </section>
 
     <section class="panel" aria-labelledby="map-heading">
-        <h2 id="map-heading">Memory map</h2>
+        <header class="panel-header">
+            <h2 id="map-heading">Memory map</h2>
+            <div class="panel-picker">
+                <label for="byte-display">Byte display</label>
+                <select id="byte-display">
+                    <option value="ascii" selected>ASCII</option>
+                    <option value="hex">Hexadecimal</option>
+                    <option value="decimal">Decimal</option>
+                </select>
+            </div>
+        </header>
         <p id="cell-address" class="cell-address">Point to or focus a memory cell to see its address.</p>
 
-        <div id="memory-grid" role="grid" aria-label="Memory map"></div>
+        <div id="memory-grid" role="grid" aria-label="Memory map" data-byte-mode="ascii"></div>
         <ul class="legend" aria-label="Memory region legend">
             <li class="legend-reserved">Reserved</li>
             <li class="legend-static">Static</li>
@@ -61,7 +73,16 @@
     </section>
 
     <section class="panel" aria-labelledby="editor-heading">
-        <h2 id="editor-heading">Code editor</h2>
+        <header class="panel-header">
+            <h2 id="editor-heading">Code editor</h2>
+            <div class="panel-picker">
+                <label for="examples">Examples</label>
+                <select id="examples" aria-describedby="example-description">
+                    <option value="" disabled selected>Choose an example</option>
+                </select>
+            </div>
+        </header>
+        <p id="example-description" role="status"></p>
         <label for="source-code">Program source</label>
         <textarea id="source-code" spellcheck="false" autocomplete="off" maxlength="8192">int *numbers = malloc(16);
 numbers[0] = 42;
@@ -194,6 +215,63 @@ free(numbers);</textarea>
     <form method="dialog">
         <button type="submit" class="btn btn-secondary" autofocus>Close guide</button>
     </form>
+</dialog>
+
+<dialog id="syntax" aria-labelledby="syntax-heading">
+    <h2 id="syntax-heading">Ramify syntax</h2>
+    <form method="dialog">
+        <button type="submit" class="btn btn-secondary" autofocus>Close syntax</button>
+    </form>
+    <h3>Types, declarations and literals</h3>
+    <p>Declare one variable per statement. Ramify uses signed 32-bit <code>int</code>, unsigned 8-bit <code>char</code>,
+        and 64-bit <code>int*</code> and <code>char*</code>. Scalars and pointers can start uninitialized or use
+        <code>=</code> with a compatible expression. Use <code>NULL</code> or literal <code>0</code> for a null pointer.
+        Integers use decimal digits. A character literal such as <code>'A'</code> has type <code>char</code> here
+        and type <code>int</code> in C.</p>
+    <p>String literals initialize one-dimensional Stack character arrays. Use <code>char s[] = "Hi";</code> to infer
+        the size including NUL, <code>char s[4] = "Hi";</code> to zero-fill the remainder, or <code>char s[4];</code>
+        to leave bytes uninitialized. An exact fit omits the terminator. Literals accept printable ASCII and escapes
+        <code>\\</code>, <code>\'</code>, <code>\"</code>, <code>\0</code>, <code>\n</code>, <code>\r</code> and <code>\t</code>.</p>
+    <h3>Operators and pointers</h3>
+    <ol>
+        <li>Index <code>p[i]</code>. Group expressions with parentheses.</li>
+        <li>Unary <code>+</code>, <code>-</code>, <code>&amp;</code> (address-of), and <code>*</code> (dereference).
+            Unary operators group from right to left.</li>
+        <li>Multiply, divide and remainder with <code>* / %</code>.</li>
+        <li>Add and subtract with <code>+ -</code>. Binary operators at the same level group from left to right.</li>
+    </ol>
+    <p>Assignment is a statement. Arithmetic promotes characters to integers, checks overflow and truncates division
+        toward zero. Pointer offsets <code>p + i</code>, <code>i + p</code>, and <code>p - i</code> scale by element
+        size within the same object. One-past pointers can move back into their object and cannot access a value.
+        Array names convert to <code>char*</code> in expressions. Read or assign <code>s[i]</code> and form
+        <code>&amp;s[i]</code> without reading the target byte. Ramify has no whole-array assignment or pointer-to-array type.</p>
+    <pre><code>char s[] = "Hi";
+char* p = &amp;s[0];
+*p = 'h';
+print(s); // hi</code></pre>
+    <h3>Built-ins, comments and limits</h3>
+    <p>Use <code>malloc(size)</code> as the whole initializer or assignment to a named pointer. It allocates raw,
+        uninitialized Heap bytes. If no contiguous block fits, it stores a typed null and warns. It allocates at
+        byte granularity and lacks native C alignment guarantees. <code>free(pointer)</code> releases a live Heap
+        base pointer, retains the physical bytes and does nothing for null.</p>
+    <pre><code>int* p = malloc(4);
+*p = 42;
+print(*p); /* 42 */
+free(p);</code></pre>
+    <p>Ramify's <code>print(expression)</code> displays an integer in decimal, an <code>int*</code> as a hexadecimal
+        address, a <code>char</code> as a character, or a <code>char*</code> as a sequence up to the first initialized
+        NUL in its object. Nonprintable bytes display as <code>\xHH</code>. A program runs top-level statements in order.
+        Comments use <code>//</code> to end of line or non-nesting <code>/* ... */</code>. There are no loops, branches,
+        functions, casts, pointer comparisons or differences, general arrays, or libraries.</p>
+    <h3>Execution and faults</h3>
+    <p>Run continues execution and Step executes one statement. Stop ends execution and retains memory.
+        Starting a program validates the whole source, then resets memory. Reset clears memory and execution
+        while keeping editor text. A syntax or type error rejects the load. Arithmetic and memory faults, and
+        source, step or output limits, appear in the diagnostics.</p>
+    <p>Strict checks cover null access and arithmetic, physical, region and object bounds, alignment, invalid provenance,
+        stale Stack pointers, use-after-free, invalid and double free, invalid allocation sizes, uninitialized reads,
+        missing string terminators and Stack exhaustion. A fault stops execution without committing that statement.
+        The Inspector shows raw bytes even where a program read would fault.</p>
 </dialog>
 
 <footer>

@@ -7,19 +7,34 @@ export function parseAddress(input, capacity) {
     return Number.isInteger(address) && address < capacity ? address : null;
 }
 
+const isPrintable = value => value >= 0x20 && value <= 0x7E;
+
+function asciiName(value) {
+    if (value === 0) return "NUL";
+    if (value === 0x20) return "space";
+    return isPrintable(value) ? String.fromCharCode(value) : "nonprintable";
+}
+
+function displayByte(value, mode) {
+    if (value === 0) return "";
+    if (mode === "decimal") return String(value);
+    if (mode === "hex") return hex(value, 2).slice(2);
+    return isPrintable(value) ? String.fromCharCode(value) : ".";
+}
+
 function describe(snapshot, address, region, id) {
     const value = snapshot.bytes[address];
     const zone = region === "Heap" ? (id ? "Allocated heap" : "Free heap") : region;
     const allocation = id ? snapshot.allocationsById.get(id) : null;
     return [
         `${hex(address)} (${address})`,
-        `${hex(value, 2)} (${value})`,
+        `${hex(value, 2)} (${value}) · ASCII ${asciiName(value)}`,
         zone,
         allocation ? `${id} · ${allocation.allocatedSize} bytes at ${hex(allocation.start)}` : "—"
     ];
 }
 
-export function memoryView(grid, addressInput, fields, addressLabel) {
+export function memoryView(grid, addressInput, fields, addressLabel, byteDisplay) {
     const cells = [];
     const marked = new Set();
     const eventKinds = new Set(["Read", "Write", "Allocate", "Release", "Fault"]);
@@ -115,17 +130,21 @@ export function memoryView(grid, addressInput, fields, addressLabel) {
         const address = Number(cell.dataset.address);
         const [, , zone] = describe(snapshot, address, regions[address], id);
         cell.setAttribute("aria-label", `Address ${hex(address)}, ${zone}, byte ${value}${id ? `, allocation ${id}` : ""}`);
-        if (entry.value !== value) {
-            cell.replaceChildren();
-            if (value !== 0) {
-                const content = document.createElement("span");
-                content.className = "memory-byte";
-                content.setAttribute("aria-hidden", "true");
-                content.textContent = hex(value, 2).slice(2);
-                cell.append(content);
-            }
-        }
+        const changedByte = entry.value !== value;
         Object.assign(entry, { style, value, id });
+        if (changedByte) updateByte(entry);
+    }
+
+    function updateByte(entry) {
+        const text = displayByte(entry.value, grid.dataset.byteMode);
+        if (!entry.content && text === "") return;
+        if (!entry.content) {
+            entry.content = document.createElement("span");
+            entry.content.className = "memory-byte";
+            entry.content.setAttribute("aria-hidden", "true");
+            entry.cell.append(entry.content);
+        }
+        if (entry.content.textContent !== text) entry.content.textContent = text;
     }
 
     function overlays(events) {
@@ -152,6 +171,12 @@ export function memoryView(grid, addressInput, fields, addressLabel) {
 
     grid.addEventListener("pointerover", showCellAddress);
     grid.addEventListener("focusin", showCellAddress);
+    byteDisplay.addEventListener("change", () => {
+        const mode = byteDisplay.value;
+        if (!["ascii", "hex", "decimal"].includes(mode) || mode === grid.dataset.byteMode) return;
+        grid.dataset.byteMode = mode;
+        cells.forEach(updateByte);
+    });
     grid.addEventListener("click", event => {
         const cell = event.target.closest(".memory-cell");
         if (cell) select(Number(cell.dataset.address), true);

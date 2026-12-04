@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Globalization;
+using System.Text;
 using Ramify.Domain.Memory;
 
 namespace Ramify.Domain.Execution;
@@ -96,6 +97,9 @@ internal sealed partial class Interpreter(TypedMemory memory, IReadOnlyList<Stat
             case Declaration declaration:
                 Declare(declaration);
                 break;
+            case ArrayDeclaration array:
+                DeclareArray(array);
+                break;
             case Assignment assignment:
                 var target = Resolve(assignment.Target);
                 Store(target.Address, Initialize(target.Type, assignment.Value), assignment.Target.Span);
@@ -104,6 +108,17 @@ internal sealed partial class Interpreter(TypedMemory memory, IReadOnlyList<Stat
                 ExecuteBuiltin(builtin);
                 break;
         }
+    }
+
+    private void DeclareArray(ArrayDeclaration array)
+    {
+        var allocated = memory.AllocateCharacterArray(array.Length, array.Initializer);
+        if (allocated.Fault is { } fault) throw Fault(fault, array.Name.Span);
+        var address = allocated.Value!;
+        _symbols.Add(array.Name.Text, new(address, ValueType.Char8 with { ArrayLength = array.Length }));
+        Event(new(AccessKind.Allocate, address.Address, array.Length, null, array.Name.Span));
+        if (array.Initializer is not null)
+            Event(new(AccessKind.Write, address.Address, array.Length, null, array.Name.Span));
     }
 
     private void Declare(Declaration declaration)
@@ -148,27 +163,67 @@ internal sealed partial class Interpreter(TypedMemory memory, IReadOnlyList<Stat
 
     private void ExecuteBuiltin(Builtin builtin)
     {
-        if (!builtin.Print)
+        if (builtin.Print)
         {
-            if (SemanticValidator.IsNull(builtin.Argument)) return;
-            var pointer = Evaluate(builtin.Argument).Pointer!;
-            int? length = memory.HeapLength(pointer);
-            if (memory.Free(pointer) is { } fault) throw Fault(fault, builtin.Argument.Span);
-            if (!pointer.IsNull) Event(new(AccessKind.Release, pointer.Address, length, pointer.ObjectId, builtin.Span));
+            Print(builtin);
             return;
         }
+        if (SemanticValidator.IsNull(builtin.Argument)) return;
+        var pointer = Evaluate(builtin.Argument).Pointer!;
+        int? length = memory.HeapLength(pointer);
+        if (memory.Free(pointer) is { } fault) throw Fault(fault, builtin.Argument.Span);
+        if (!pointer.IsNull) Event(new(AccessKind.Release, pointer.Address, length, pointer.ObjectId, builtin.Span));
+    }
 
-        string output = Format(Evaluate(builtin.Argument));
-        if (_output.Count == 64 || _outputBytes + output.Length + 1 > 2048)
+    private void Print(Builtin builtin)
+    {
+        var argument = Evaluate(builtin.Argument);
+        int budget = _output.Count == 64 ? -1 : 2048 - _outputBytes - 1;
+        string? output = argument switch
+        {
+            { Pointer: { ElementKind: MemoryValueKind.Char8 } pointer } => ReadString(pointer, budget, builtin.Argument.Span),
+            { Kind: MemoryValueKind.Char8 } => FormatCharacter(argument.Scalar!.Value),
+            _ => Format(argument)
+        };
+        if (output is null || output.Length > budget)
             throw new ProgramFault("OUTPUT_LIMIT", "Printed output limit exceeded.", builtin.Span);
         _outputBytes += output.Length + 1;
         _output.Add(output);
     }
 
+    private string? ReadString(MemoryPointer pointer, int budget, Location span)
+    {
+        if (memory.GetCharacterCount(pointer, out int count) is { } fault) throw Fault(fault, span);
+        StringBuilder? output = budget >= 0 ? new() : null;
+        for (int index = 0; index < count; index++)
+        {
+            var address = index == 0 ? pointer : Offset(pointer, index, span).Pointer!;
+            int value = Read(address, span).Scalar!.Value;
+            if (value == 0) return output?.ToString();
+            if (output is null) continue;
+            int width = IsPrintableAscii(value) ? 1 : 4;
+            if (width > budget - output.Length) output = null;
+            else if (width == 1) output.Append((char)value);
+            else output.Append(FormatCharacter(value));
+        }
+        throw new ProgramFault("UNTERMINATED_STRING", "The object ends before a null terminator.", span);
+    }
+
+    private static bool IsPrintableAscii(int value) => value is >= 0x20 and <= 0x7E;
+
+    private static string FormatCharacter(int value) => IsPrintableAscii(value) ? ((char)value).ToString() :
+        @"\x" + value.ToString("X2", CultureInfo.InvariantCulture);
+
     internal IEnumerable<Variable> Variables()
     {
         foreach (var (name, slot) in _symbols)
         {
+            if (slot.Type.IsArray)
+            {
+                string? summary = memory.IsArrayInitialized(slot.Address, slot.Type.ArrayLength) ? "initialized" : null;
+                yield return new Variable(name, slot.Type.ToString(), slot.Address.Address, summary, null);
+                continue;
+            }
             var value = memory.Read(slot.Address).Value;
             string? pointerState = value?.Pointer is { } pointer
                 ? pointer.IsNull ? "NULL" : memory.IsLive(pointer) ? "LIVE" : "STALE"

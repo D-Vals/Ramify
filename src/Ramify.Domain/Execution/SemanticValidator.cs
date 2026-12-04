@@ -16,11 +16,10 @@ internal sealed class SemanticValidator
         switch (statement)
         {
             case Declaration declaration:
-                if (_names.ContainsKey(declaration.Name.Text))
-                    throw new ProgramFault("DUPLICATE_SYMBOL", "The variable is already declared.", declaration.Name.Span);
-                if (_names.Count == 64) throw new ProgramFault("SYMBOL_LIMIT", "Symbol limit exceeded.", declaration.Span);
-                if (declaration.Initializer is { } initializer) CheckAssignment(declaration.Type, initializer, true);
-                _names.Add(declaration.Name.Text, declaration.Type);
+                Declare(declaration.Name, declaration.Type, declaration.Span, declaration.Initializer);
+                break;
+            case ArrayDeclaration array:
+                Declare(array.Name, ValueType.Char8 with { ArrayLength = array.Length }, array.Span);
                 break;
             case Assignment assignment:
                 CheckAssignment(LValue(assignment.Target), assignment.Value, assignment.Target is Name);
@@ -31,6 +30,15 @@ internal sealed class SemanticValidator
                 if (!builtin.Print && !type.IsPointer) throw Mismatch(builtin.Argument);
                 break;
         }
+    }
+
+    private void Declare(Name name, ValueType type, Location span, Expression? initializer = null)
+    {
+        if (_names.ContainsKey(name.Text))
+            throw new ProgramFault("DUPLICATE_SYMBOL", "The variable is already declared.", name.Span);
+        if (_names.Count == 64) throw new ProgramFault("SYMBOL_LIMIT", "Symbol limit exceeded.", span);
+        if (initializer is not null) CheckAssignment(type, initializer, true);
+        _names.Add(name.Text, type);
     }
 
     private void CheckAssignment(ValueType target, Expression value, bool named)
@@ -49,16 +57,28 @@ internal sealed class SemanticValidator
     private ValueType Type(Expression value) => value switch
     {
         Number => ValueType.Int32,
-        Name name => _names.TryGetValue(name.Text, out var type) ? type :
-            throw new ProgramFault("UNKNOWN_SYMBOL", "The variable has not been declared.", name.Span),
+        Character => ValueType.Char8,
+        Name name => Decay(NamedType(name)),
         Unary unary => UnaryType(unary),
         Binary binary => BinaryType(binary),
         _ => throw Mismatch(value)
     };
 
-    private ValueType LValue(Expression expression) => expression is Name or Unary { Operator: "*" }
-        ? Type(expression)
-        : throw Mismatch(expression);
+    private ValueType NamedType(Name name) => _names.TryGetValue(name.Text, out var type) ? type :
+        throw new ProgramFault("UNKNOWN_SYMBOL", "The variable has not been declared.", name.Span);
+
+    private static ValueType Decay(ValueType type) => type.IsArray ? ValueType.Char8 with { IsPointer = true } : type;
+
+    private ValueType LValue(Expression expression)
+    {
+        var type = expression switch
+        {
+            Name name => NamedType(name),
+            Unary { Operator: "*" } => Type(expression),
+            _ => throw Mismatch(expression)
+        };
+        return !type.IsArray ? type : throw Mismatch(expression);
+    }
 
     private ValueType UnaryType(Unary unary)
     {

@@ -26,6 +26,23 @@ public sealed class ProgramValidationTests
     [InlineData("int *p; int x = &p;", "TYPE_MISMATCH")]
     [InlineData("int x = malloc(4);", "TYPE_MISMATCH")]
     [InlineData("#include", "UNSUPPORTED_SYNTAX")]
+    [InlineData("char c = '';", "INVALID_LITERAL")]
+    [InlineData("char c = 'aa';", "INVALID_LITERAL")]
+    [InlineData("char c = 'é';", "INVALID_LITERAL")]
+    [InlineData("char c = '\\x41';", "INVALID_LITERAL")]
+    [InlineData("char c = '\t';", "INVALID_LITERAL")]
+    [InlineData("char s[] = \"\\01\";", "INVALID_LITERAL")]
+    [InlineData("char s[] = \"unterminated", "INVALID_LITERAL")]
+    [InlineData("char s[0];", "INVALID_LITERAL")]
+    [InlineData("char s[-1];", "INVALID_LITERAL")]
+    [InlineData("char s[2147483648];", "INVALID_LITERAL")]
+    [InlineData("char s[];", "INVALID_SYNTAX")]
+    [InlineData("char s[1][1];", "INVALID_SYNTAX")]
+    [InlineData("char s[2] = \"ABC\";", "TYPE_MISMATCH")]
+    [InlineData("char s[2] = 1;", "TYPE_MISMATCH")]
+    [InlineData("char s[2]; s = 0;", "TYPE_MISMATCH")]
+    [InlineData("char s[2]; char* p = &s;", "TYPE_MISMATCH")]
+    [InlineData("print(\"ABC\");", "INVALID_SYNTAX")]
     public void RejectsInvalidProgramsBeforeExecution(string source, string code)
     {
         Assert.Equal(code, Assert.Throws<ProgramFault>(() => Parse(source)).Code);

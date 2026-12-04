@@ -25,29 +25,61 @@ internal sealed class TypedMemory(IPhysicalMemory physical, IMemoryLayout layout
         _ => throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
-    internal bool StackFits(MemoryValueKind kind) => StackStart(kind) >= _stack.Start;
+    internal bool StackFits(MemoryValueKind kind) => TryStackStart(Size(kind), Size(kind), out _);
 
-    private ulong StackStart(MemoryValueKind kind)
+    private bool TryStackStart(int length, int alignment, out ulong start)
     {
-        ulong size = (ulong)Size(kind);
         ulong top = _stackTop ?? _stack.End;
-        return top >= size ? (top - size) / size * size : 0;
+        start = top >= (ulong)length ? (top - (ulong)length) / (ulong)alignment * (ulong)alignment : 0;
+        return start >= _stack.Start;
     }
 
     public MemoryResult<MemoryPointer> AllocateStack(MemoryValueKind slotKind)
     {
-        ulong start = StackStart(slotKind);
         int size = Size(slotKind);
-        if (start < _stack.Start)
-        {
+        if (!TryStackStart(size, size, out ulong start))
             return MemoryResult<MemoryPointer>.Failure(new(StackExhausted, null, size));
-        }
 
+        return MemoryResult<MemoryPointer>.Success(ReserveStack(start, size, slotKind));
+    }
+
+    internal MemoryResult<MemoryPointer> AllocateCharacterArray(int length, byte[]? initializer)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(length);
+        if (initializer is not null) ArgumentOutOfRangeException.ThrowIfGreaterThan(initializer.Length, length);
+        if (!TryStackStart(length, 1, out ulong start))
+            return MemoryResult<MemoryPointer>.Failure(new(StackExhausted, null, length));
+
+        var pointer = ReserveStack(start, length, MemoryValueKind.Char8);
+        if (initializer is not null)
+        {
+            physical.WriteBytes(start, initializer);
+            for (int index = initializer.Length; index < length; index++) physical.WriteByte(start + (ulong)index, 0);
+            _initialized.AsSpan((int)start, length).Fill(true);
+        }
+        return MemoryResult<MemoryPointer>.Success(pointer);
+    }
+
+    private MemoryPointer ReserveStack(ulong start, int length, MemoryValueKind kind)
+    {
         ulong id = checked(_lastStackId + 1);
-        _slots.Add(id, (start, size));
+        _slots.Add(id, (start, length));
         _lastStackId = id;
         _stackTop = start;
-        return MemoryResult<MemoryPointer>.Success(new(start, slotKind, _identity, MemoryRegionType.Stack, id, start));
+        return new(start, kind, _identity, MemoryRegionType.Stack, id, start);
+    }
+
+    internal bool IsArrayInitialized(MemoryPointer start, int length) =>
+        !_initialized.AsSpan((int)start.Address, length).Contains(false);
+
+    internal MemoryFault? GetCharacterCount(MemoryPointer pointer, out int count)
+    {
+        count = 0;
+        var fault = ValidateAddress(pointer);
+        if (fault is not null) return fault;
+        fault = ResolveObject(pointer, out var bounds);
+        if (fault is null) count = bounds.Length - (int)(pointer.Address - bounds.Start);
+        return fault;
     }
 
     internal AllocationRecord? AllocateManual(int bytes)
@@ -147,6 +179,8 @@ internal sealed class TypedMemory(IPhysicalMemory physical, IMemoryLayout layout
         int size = Size(address.ElementKind);
         if (_initialized.AsSpan((int)address.Address, size).Contains(false))
             return MemoryResult<MemoryValue>.Failure(new(UninitializedRead, address.Address, size));
+        if (address.ElementKind == MemoryValueKind.Char8)
+            return MemoryResult<MemoryValue>.Success(MemoryValue.FromChar8(physical.ReadByte(address.Address)));
         var bytes = physical.ReadBytes(address.Address, size);
         if (address.ElementKind == MemoryValueKind.Pointer64)
         {
@@ -156,9 +190,7 @@ internal sealed class TypedMemory(IPhysicalMemory physical, IMemoryLayout layout
                 : MemoryResult<MemoryValue>.Failure(new(InvalidProvenance, address.Address, size));
         }
 
-        return MemoryResult<MemoryValue>.Success(address.ElementKind == MemoryValueKind.Char8
-            ? MemoryValue.FromChar8(bytes[0])
-            : MemoryValue.FromInt32(BinaryPrimitives.ReadInt32LittleEndian(bytes)));
+        return MemoryResult<MemoryValue>.Success(MemoryValue.FromInt32(BinaryPrimitives.ReadInt32LittleEndian(bytes)));
     }
 
     public MemoryFault? Write(MemoryPointer address, MemoryValue value)

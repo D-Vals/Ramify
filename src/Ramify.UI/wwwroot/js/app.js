@@ -1,5 +1,6 @@
 import * as api from "./api.js";
 import { diagnostics } from "./diagnostics.js";
+import { bindExamples } from "./examples.js";
 import { editor, isActive, readExecution, renderExecution, runButton, stepButton, stopButton } from "./execution.js";
 import { hex, memoryView, parseAddress } from "./memory.js";
 import { capacities, defaultCapacity, readSnapshot } from "./state.js";
@@ -15,7 +16,7 @@ const addressInput = byId("inspector-address");
 const list = byId("allocation-list");
 const status = byId("status-message");
 const fields = byId("memory-inspector").querySelectorAll("dd");
-const memory = memoryView(byId("memory-grid"), addressInput, fields, byId("cell-address"));
+const memory = memoryView(byId("memory-grid"), addressInput, fields, byId("cell-address"), byId("byte-display"));
 const log = diagnostics(byId("console-output"), status, byId("clear-console"));
 const strategyNames = ["First Fit", "Best Fit"];
 const statistics = [
@@ -350,10 +351,13 @@ refreshButton.addEventListener("click", () => run(async () => {
     if (stopRequested && id && !needsSync && isActive(execution)) await stopCurrent();
 }));
 
-const guide = byId("guide");
-const guideButton = byId("guide-button");
-guideButton.addEventListener("click", () => guide.showModal());
-guide.addEventListener("close", () => guideButton.focus());
+bindExamples(byId("examples"), byId("example-description"), editor);
+for (const name of ["guide", "syntax"]) {
+    const dialog = byId(name);
+    const button = byId(name + "-button");
+    button.addEventListener("click", () => dialog.showModal());
+    dialog.addEventListener("close", () => button.focus());
+}
 
 addressInput.addEventListener("keydown", event => {
     if (event.key !== "Enter" || !snapshot) return;

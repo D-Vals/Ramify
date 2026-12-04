@@ -9,6 +9,8 @@ internal sealed partial class Interpreter
     private MemoryValue Evaluate(Expression expression) => expression switch
     {
         Number number => MemoryValue.FromInt32(number.Value),
+        Character character => MemoryValue.FromChar8(character.Value),
+        Name name when _symbols[name.Text].Type.IsArray => MemoryValue.FromPointer(_symbols[name.Text].Address),
         Name or Unary { Operator: "*" } => Read(Resolve(expression).Address, expression.Span),
         Unary { Operator: "&" } address => MemoryValue.FromPointer(Resolve(address.Operand).Address),
         Unary unary => EvaluateUnary(unary),
